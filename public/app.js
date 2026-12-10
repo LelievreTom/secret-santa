@@ -79,6 +79,12 @@ async function loadStatus() {
       $("cta").textContent = "🔓 Découvrir ma cible";
       $("cta").href = "#cible";
       $("step-2").classList.add("active");
+    } else if (st.preparing) {
+      target = new Date(st.drawDate).getTime();
+      $("closed").textContent = "🎲 Le tirage est en préparation : les inscriptions sont fermées. Ta cible sera bientôt disponible ici !";
+      $("closed").style.display = "block";
+      $("register-form").style.display = "none";
+      $("step-2").classList.add("active");
     } else {
       target = new Date(st.drawDate).getTime();
       $("step-1").classList.add("active");

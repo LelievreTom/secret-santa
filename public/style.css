@@ -230,3 +230,9 @@ footer .mono { text-transform: none; }
   #snow { display: none; }
   * { animation: none !important; transition: none !important; }
 }
+
+.forgot {
+  margin: 18px 0 0; padding: 12px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+  color: var(--muted); background: rgba(255,255,255,.03); border: 1px dashed var(--line);
+}
+.forgot b { color: var(--white); }

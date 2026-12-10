@@ -25,6 +25,13 @@
     .toast { position: fixed; right: 20px; bottom: 20px; z-index: 10; background: var(--card); border: 1px solid var(--green);
              border-radius: 12px; padding: 14px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: pop .4s; }
     .toast .code { margin-left: 6px; }
+    .drawbox { margin-bottom: 22px; border-color: rgba(255,207,74,.5); }
+    .drawbox.published { border-color: rgba(25,164,99,.6); }
+    .drawbox select { font: 14px var(--font-body); color: #fff; background: var(--night); border: 1px solid var(--line);
+                      border-radius: 8px; padding: 8px 10px; min-width: 220px; }
+    .drawbox select.bad { border-color: var(--red); box-shadow: 0 0 0 2px rgba(229,35,47,.35); }
+    .drawbox tr.changed td { background: rgba(255,207,74,.06); }
+    .arrow { color: var(--muted); width: 30px; text-align: center; }
   </style>
 </head>
 <body>
@@ -46,12 +53,30 @@
         <h2 class="section-title"><span id="n">0</span> <span class="blue">participant·e·s</span></h2>
         <p class="section-sub" id="state"></p>
         <div class="bar">
-          <button class="btn btn-red" id="draw">🎲 Lancer le tirage</button>
+          <button class="btn btn-red" id="draw">🎲 Préparer le tirage</button>
           <button class="btn btn-ghost" id="reset">↺ Annuler le tirage</button>
           <button class="btn btn-ghost" id="csv">⬇ Export CSV</button>
           <input id="search" type="search" placeholder="🔍 Chercher un nom ou un mail…">
         </div>
         <div class="msg" id="msg"></div>
+
+        <div class="card drawbox" id="drawbox" style="display:none">
+          <h3 id="draw-title"></h3>
+          <p class="hint" id="draw-hint"></p>
+          <div class="bar" id="draft-actions">
+            <button class="btn btn-ghost" id="reroll">🔀 Refaire au hasard</button>
+            <button class="btn btn-ghost" id="save-draft" disabled>💾 Enregistrer les modifs</button>
+            <button class="btn btn-primary" id="publish">✅ Publier le tirage</button>
+          </div>
+          <div class="msg" id="draft-msg"></div>
+          <div style="overflow-x:auto">
+            <table>
+              <thead><tr><th>Offre un cadeau…</th><th></th><th>…à</th></tr></thead>
+              <tbody id="pairs"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="card" style="padding:16px;overflow-x:auto">
           <table>
             <thead><tr><th>#</th><th>Nom</th><th>Mail</th><th>Code secret</th><th>Idées</th><th>Inscrit le</th><th></th></tr></thead>
@@ -113,16 +138,118 @@ function render() {
     </tr>`).join("");
 }
 
+// ---------- Tirage : aperçu modifiable ----------
+let edit = null;      // copie locale du brouillon { donneurId: cibleId }
+let dirty = false;    // modifs non enregistrées
+const byId = (id) => data.participants.find((p) => p.id === id);
+const fullName = (id) => { const p = byId(id); return p ? `${p.firstName} ${p.lastName}` : "?"; };
+
+// Problèmes du brouillon local (mêmes règles que le serveur)
+function problems() {
+  const out = [];
+  const count = {};
+  for (const [g, t] of Object.entries(edit)) {
+    if (g === t) out.push(`${fullName(g)} s'offre un cadeau à soi-même.`);
+    count[t] = (count[t] || 0) + 1;
+  }
+  for (const p of data.participants) {
+    if ((count[p.id] || 0) > 1) out.push(`${fullName(p.id)} reçoit ${count[p.id]} cadeaux.`);
+    if (!count[p.id]) out.push(`${fullName(p.id)} ne reçoit aucun cadeau.`);
+  }
+  return out;
+}
+
+function renderDraw() {
+  const box = $("drawbox");
+  if (!data.pairs) { box.style.display = "none"; edit = null; dirty = false; return; }
+  box.style.display = "block";
+  box.classList.toggle("published", data.drawn);
+  $("draft-actions").style.display = data.drawn ? "none" : "flex";
+  if (data.drawn) {
+    $("draw-title").textContent = "✅ Tirage publié";
+    $("draw-hint").textContent = "Les participants peuvent découvrir leur cible avec leur code secret.";
+  } else {
+    $("draw-title").textContent = "👀 Aperçu du tirage";
+    $("draw-hint").textContent = "Visible uniquement ici : personne ne voit sa cible tant que tu n'as pas publié. Change une cible avec le menu : les deux personnes concernées échangent automatiquement leurs cibles.";
+  }
+  if (!dirty) edit = { ...data.pairs };
+
+  const sorted = data.participants.slice().sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`, "fr"));
+  const bad = new Set();
+  const count = {};
+  Object.values(edit).forEach((t) => (count[t] = (count[t] || 0) + 1));
+  for (const [g, t] of Object.entries(edit)) if (g === t || count[t] > 1) bad.add(g);
+
+  $("pairs").innerHTML = sorted.map((p) => {
+    const t = edit[p.id];
+    const changed = !data.drawn && data.pairs[p.id] !== t;
+    const cell = data.drawn
+      ? `<b>${esc(fullName(t))}</b>`
+      : `<select data-giver="${esc(p.id)}" class="${bad.has(p.id) ? "bad" : ""}">${sorted.map((o) =>
+          `<option value="${esc(o.id)}" ${o.id === t ? "selected" : ""}>${esc(o.firstName)} ${esc(o.lastName)}${o.id === p.id ? " (soi-même ⚠️)" : ""}</option>`).join("")}</select>`;
+    return `<tr class="${changed ? "changed" : ""}"><td><b>${esc(p.firstName)} ${esc(p.lastName)}</b></td><td class="arrow">🎁 →</td><td>${cell}</td></tr>`;
+  }).join("");
+
+  if (!data.drawn) {
+    const pb = problems();
+    $("save-draft").disabled = !dirty;
+    $("publish").disabled = pb.length > 0;
+    if (pb.length) { $("draft-msg").className = "msg show err"; $("draft-msg").innerHTML = "⚠️ " + pb.map(esc).join("<br>⚠️ "); }
+    else if (dirty) { $("draft-msg").className = "msg show ok"; $("draft-msg").textContent = "Modifs valides, pense à les enregistrer (ou publie directement)."; }
+    else $("draft-msg").className = "msg";
+  }
+}
+
+// Changer la cible de A : celui qui avait cette cible récupère l'ancienne cible de A (échange)
+$("pairs").addEventListener("change", (e) => {
+  const giver = e.target.dataset.giver;
+  if (!giver) return;
+  const newT = e.target.value, oldT = edit[giver];
+  const other = Object.keys(edit).find((g) => g !== giver && edit[g] === newT);
+  edit[giver] = newT;
+  if (other) edit[other] = oldT;
+  dirty = true;
+  renderDraw();
+});
+
+async function saveDraft() {
+  await call("POST", "/api/admin/draft", { pairs: edit });
+  dirty = false;
+}
+
+$("save-draft").onclick = async () => {
+  try { await saveDraft(); flash("ok", "💾 Modifications enregistrées (toujours pas publiées)."); refresh(); }
+  catch (err) { flash("err", err.message); }
+};
+$("reroll").onclick = async () => {
+  if (dirty && !confirm("Tes modifs non enregistrées seront perdues. Refaire le tirage au hasard ?")) return;
+  try { await call("POST", "/api/admin/draw"); dirty = false; flash("ok", "🔀 Nouveau tirage au hasard (aperçu, non publié)."); refresh(); }
+  catch (err) { flash("err", err.message); }
+};
+$("publish").onclick = async () => {
+  if (!confirm(`Publier le tirage pour ${data.participants.length} personnes ? Chacun pourra découvrir sa cible avec son code.`)) return;
+  try {
+    if (dirty) await saveDraft();
+    const r = await call("POST", "/api/admin/publish");
+    flash("ok", `🎉 Tirage publié pour ${r.count} personnes ! Préviens la promo.`);
+    refresh();
+  } catch (err) { flash("err", err.message); }
+};
+
 async function refresh() {
   data = await call("GET", "/api/admin/participants");
   $("login").style.display = "none";
   $("panel").style.display = "block";
   $("n").textContent = data.participants.length;
   $("state").textContent = data.drawn
-    ? `✅ Tirage effectué le ${new Date(data.drawnAt).toLocaleString("fr-FR")}. Les inscriptions sont fermées.`
-    : "⏳ Tirage pas encore lancé. Les inscriptions sont ouvertes.";
-  $("draw").disabled = data.drawn;
-  $("reset").disabled = !data.drawn;
+    ? `✅ Tirage publié le ${new Date(data.drawnAt).toLocaleString("fr-FR")}. Les inscriptions sont fermées.`
+    : data.preparing
+      ? "👀 Tirage en préparation (non publié). Les inscriptions sont fermées."
+      : "⏳ Tirage pas encore lancé. Les inscriptions sont ouvertes.";
+  $("draw").style.display = data.drawn || data.preparing ? "none" : "";
+  $("reset").style.display = data.drawn || data.preparing ? "" : "none";
+  $("reset").textContent = data.drawn ? "↺ Annuler le tirage" : "✕ Abandonner l'aperçu";
+  renderDraw();
 
   fresh = new Set();
   if (seen) {
@@ -155,21 +282,25 @@ $("login-form").addEventListener("submit", async (e) => {
 });
 
 $("draw").onclick = async () => {
-  if (!confirm(`Lancer le tirage pour ${data.participants.length} personnes ? Les inscriptions seront fermées.`)) return;
-  try { const r = await call("POST", "/api/admin/draw"); flash("ok", `🎉 Tirage effectué pour ${r.count} personnes !`); refresh(); }
+  if (!confirm(`Préparer le tirage pour ${data.participants.length} personnes ? Les inscriptions seront fermées, mais rien ne sera visible par les participants tant que tu n'auras pas publié.`)) return;
+  try { await call("POST", "/api/admin/draw"); dirty = false; flash("ok", "👀 Aperçu du tirage prêt : vérifie, modifie si besoin, puis publie."); refresh(); }
   catch (err) { flash("err", err.message); }
 };
 $("reset").onclick = async () => {
-  if (!confirm("Annuler le tirage ? Toutes les attributions seront effacées et les inscriptions rouvertes.")) return;
-  try { await call("POST", "/api/admin/reset-draw"); flash("ok", "Tirage annulé."); refresh(); }
+  const msg = data.drawn
+    ? "Annuler le tirage publié ? Toutes les attributions seront effacées et les inscriptions rouvertes."
+    : "Abandonner l'aperçu ? Les inscriptions seront rouvertes.";
+  if (!confirm(msg)) return;
+  try { await call("POST", "/api/admin/reset-draw"); dirty = false; flash("ok", data.drawn ? "Tirage annulé." : "Aperçu abandonné."); refresh(); }
   catch (err) { flash("err", err.message); }
 };
 $("rows").onclick = async (e) => {
   const id = e.target.dataset.id;
   if (!id) return;
   const p = data.participants.find((x) => x.id === id);
-  if (!confirm(`Retirer ${p.firstName} ${p.lastName} ?`)) return;
-  try { await call("POST", "/api/admin/remove", { id }); refresh(); }
+  const extra = data.preparing ? "\nL'aperçu du tirage sera refait au hasard." : "";
+  if (!confirm(`Retirer ${p.firstName} ${p.lastName} ?${extra}`)) return;
+  try { await call("POST", "/api/admin/remove", { id }); dirty = false; refresh(); }
   catch (err) { flash("err", err.message); }
 };
 $("csv").onclick = () => {

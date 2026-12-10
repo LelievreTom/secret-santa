@@ -85,19 +85,36 @@ function isAdmin(req) {
 }
 
 // Tirage : on mélange puis chacun offre au suivant (un seul grand cercle, personne ne se tire soi-même).
-function draw() {
+// Le tirage se fait en 2 temps : un brouillon (db.draft, visible seulement dans l'admin et modifiable),
+// puis la publication qui le rend visible aux participants.
+function randomDraft() {
   const list = db.participants.slice();
   for (let i = list.length - 1; i > 0; i--) {
     const j = crypto.randomInt(i + 1);
     [list[i], list[j]] = [list[j], list[i]];
   }
-  list.forEach((p, i) => {
-    const target = list[(i + 1) % list.length];
-    db.participants.find((q) => q.id === p.id).giftTo = target.id;
-  });
-  db.drawn = true;
-  db.drawnAt = new Date().toISOString();
-  save();
+  const draft = {};
+  list.forEach((p, i) => (draft[p.id] = list[(i + 1) % list.length].id));
+  return draft;
+}
+
+// Vérifie qu'un tirage est valide : chaque inscrit offre à exactement une personne,
+// reçoit exactement un cadeau, et personne ne s'offre à soi-même.
+function validateDraft(draft) {
+  const ids = new Set(db.participants.map((p) => p.id));
+  const name = (id) => { const p = db.participants.find((q) => q.id === id); return p ? `${p.firstName} ${p.lastName}` : "?"; };
+  if (!draft || typeof draft !== "object") return "Tirage invalide.";
+  const givers = Object.keys(draft);
+  if (givers.length !== ids.size || givers.some((g) => !ids.has(g))) return "Le tirage ne correspond plus à la liste des inscrits.";
+  const received = new Map();
+  for (const g of givers) {
+    const t = draft[g];
+    if (!ids.has(t)) return `Cible inconnue pour ${name(g)}.`;
+    if (t === g) return `${name(g)} ne peut pas s'offrir un cadeau à soi-même.`;
+    if (received.has(t)) return `${name(t)} reçoit 2 cadeaux (de ${name(received.get(t))} et de ${name(g)}).`;
+    received.set(t, g);
+  }
+  return null;
 }
 
 // ---------- API ----------
@@ -105,11 +122,12 @@ async function api(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
 
   if (route === "GET /api/status") {
-    return send(res, 200, { count: db.participants.length, drawn: db.drawn, ...CONFIG });
+    return send(res, 200, { count: db.participants.length, drawn: db.drawn, preparing: !db.drawn && !!db.draft, ...CONFIG });
   }
 
   if (route === "POST /api/register") {
     if (db.drawn) return send(res, 409, { error: "Le tirage a déjà eu lieu, les inscriptions sont fermées." });
+    if (db.draft) return send(res, 409, { error: "Le tirage est en préparation, les inscriptions sont fermées." });
     const b = await readBody(req);
     const firstName = clean(b.firstName, 40);
     const lastName = clean(b.lastName, 40);
@@ -154,23 +172,55 @@ async function api(req, res, url) {
     if (!isAdmin(req)) return send(res, 401, { error: "Clé admin invalide." });
 
     if (route === "GET /api/admin/participants") {
+      let pairs = null;
+      if (db.drawn) pairs = Object.fromEntries(db.participants.map((p) => [p.id, p.giftTo]));
+      else if (db.draft) pairs = db.draft;
       return send(res, 200, {
         drawn: db.drawn,
         drawnAt: db.drawnAt,
+        preparing: !db.drawn && !!db.draft,
+        pairs,
         participants: db.participants.map(({ id, firstName, lastName, email, wishes, code, createdAt }) =>
           ({ id, firstName, lastName, email, wishes, code, createdAt })),
       });
     }
+    // Génère (ou régénère) un brouillon de tirage, invisible pour les participants.
     if (route === "POST /api/admin/draw") {
-      if (db.drawn) return send(res, 409, { error: "Tirage déjà effectué. Annule-le d'abord pour le refaire." });
+      if (db.drawn) return send(res, 409, { error: "Tirage déjà publié. Annule-le d'abord pour le refaire." });
       if (db.participants.length < 3) return send(res, 400, { error: "Il faut au moins 3 participants." });
-      draw();
+      db.draft = randomDraft();
+      save();
       return send(res, 200, { ok: true, count: db.participants.length });
     }
+    // Enregistre un brouillon modifié à la main.
+    if (route === "POST /api/admin/draft") {
+      if (db.drawn) return send(res, 409, { error: "Tirage déjà publié. Annule-le d'abord pour le modifier." });
+      if (!db.draft) return send(res, 409, { error: "Aucun tirage en préparation." });
+      const b = await readBody(req);
+      const err = validateDraft(b.pairs);
+      if (err) return send(res, 400, { error: err });
+      db.draft = b.pairs;
+      save();
+      return send(res, 200, { ok: true });
+    }
+    // Publie le brouillon : les participants peuvent alors découvrir leur cible.
+    if (route === "POST /api/admin/publish") {
+      if (db.drawn) return send(res, 409, { error: "Tirage déjà publié." });
+      const err = validateDraft(db.draft);
+      if (err) return send(res, 400, { error: err });
+      db.participants.forEach((p) => (p.giftTo = db.draft[p.id]));
+      db.drawn = true;
+      db.drawnAt = new Date().toISOString();
+      db.draft = null;
+      save();
+      return send(res, 200, { ok: true, count: db.participants.length });
+    }
+    // Annule le tirage (brouillon ou publié) et rouvre les inscriptions.
     if (route === "POST /api/admin/reset-draw") {
       db.participants.forEach((p) => (p.giftTo = null));
       db.drawn = false;
       db.drawnAt = null;
+      db.draft = null;
       save();
       return send(res, 200, { ok: true });
     }
@@ -180,8 +230,9 @@ async function api(req, res, url) {
       const before = db.participants.length;
       db.participants = db.participants.filter((p) => p.id !== b.id);
       if (db.participants.length === before) return send(res, 404, { error: "Participant introuvable." });
+      if (db.draft) db.draft = db.participants.length >= 3 ? randomDraft() : null; // la liste a changé : on refait le brouillon
       save();
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, redrafted: !!db.draft });
     }
   }
 
