@@ -163,3 +163,12 @@ console.log(
   "font: bold 16px sans-serif; color: #e5232f;",
   "font: 12px monospace; color: #4d6dff;"
 );
+
+// Sur téléphone (pas de survol) : un tap sur le cœur affiche la bulle
+document.querySelectorAll(".heart").forEach((h) =>
+  h.addEventListener("click", () => {
+    h.classList.add("show");
+    clearTimeout(h._t);
+    h._t = setTimeout(() => h.classList.remove("show"), 2500);
+  })
+);
