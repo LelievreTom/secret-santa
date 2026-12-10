@@ -236,3 +236,4 @@ footer .mono { text-transform: none; }
   color: var(--muted); background: rgba(255,255,255,.03); border: 1px dashed var(--line);
 }
 .forgot b { color: var(--white); }
+.heart { cursor: help; }

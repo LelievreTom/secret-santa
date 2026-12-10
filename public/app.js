@@ -156,3 +156,10 @@ $("reveal-form").addEventListener("submit", async (e) => {
     showMsg($("reveal-msg"), "err", "❌ " + esc(err.message));
   }
 });
+
+// ---------- Easter egg ----------
+console.log(
+  "%c🎅 Secret Santa Epitech%c\nmade with ❤️ by les délégués… et un petit coup de main de Claude 🤖",
+  "font: bold 16px sans-serif; color: #e5232f;",
+  "font: 12px monospace; color: #4d6dff;"
+);
