@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secret Santa · Epitech</title>
+  <meta name="description" content="Le Secret Santa de la promo Epitech : inscris-toi, tirage le lundi 14 décembre, cadeaux le lundi 21 décembre.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="snow" aria-hidden="true"></canvas>
+
+  <div class="wrap">
+    <nav class="nav">
+      <a class="brand" href="#top"><span>Epitech<span class="dot">.</span></span><span class="tag">secret_santa()</span></a>
+      <div class="nav-links">
+        <a href="#dates">Dates</a>
+        <a href="#regles">Règles</a>
+        <a href="#inscription">Inscription</a>
+        <a href="#cible">Ma cible</a>
+      </div>
+    </nav>
+
+    <!-- HERO -->
+    <header class="hero" id="top">
+      <div class="kicker"><span class="c">$</span> ./secret_santa --promo --edition=noel-2026</div>
+      <h1>
+        Secret<span class="hat">🎅</span><br>
+        <span class="outline">Santa</span><span class="red">.</span>
+      </h1>
+      <p class="lead">
+        Un cadeau à offrir, une personne de la promo à gâter, et <strong>personne ne sait qui t'a tiré</strong>.
+        Inscris-toi avant le <strong>lundi 14 décembre</strong>, découvre ta cible, et on se retrouve le
+        <strong>lundi 21</strong> pour l'échange.
+      </p>
+      <div class="hero-row">
+        <a class="btn btn-primary" href="#inscription" id="cta">🎁 Je m'inscris</a>
+        <a class="btn btn-ghost" href="#cible">Voir ma cible</a>
+        <span class="counter-pill"><b id="count">–</b> lutin·e·s inscrit·e·s</span>
+      </div>
+
+      <div class="countdown" id="countdown">
+        <div class="label" id="cd-label">// avant le tirage</div>
+        <div class="cd-box"><span id="cd-d">00</span><small>jours</small></div>
+        <div class="cd-box"><span id="cd-h">00</span><small>heures</small></div>
+        <div class="cd-box"><span id="cd-m">00</span><small>min</small></div>
+        <div class="cd-box"><span id="cd-s">00</span><small>sec</small></div>
+      </div>
+    </header>
+
+    <!-- DATES -->
+    <section id="dates">
+      <h2 class="section-title">Le <span class="blue">planning</span></h2>
+      <p class="section-sub">Trois étapes, zéro prise de tête.</p>
+      <div class="timeline">
+        <div class="step" id="step-1">
+          <span class="emoji">✍️</span>
+          <div class="num">01 /</div>
+          <div class="date">Maintenant</div>
+          <h3>Inscriptions ouvertes</h3>
+          <p>Remplis le formulaire avec ton mail Epitech et quelques idées de cadeaux. Garde bien ton code secret.</p>
+        </div>
+        <div class="step" id="step-2">
+          <span class="emoji">🎲</span>
+          <div class="num">02 /</div>
+          <div class="date">Lun. 14 déc.</div>
+          <h3>Le tirage</h3>
+          <p>Le tirage est lancé, les inscriptions ferment. Reviens ici avec ton code pour découvrir à qui tu offres.</p>
+        </div>
+        <div class="step" id="step-3">
+          <span class="emoji">🎁</span>
+          <div class="num">03 /</div>
+          <div class="date">Lun. 21 déc.</div>
+          <h3>Remise des cadeaux</h3>
+          <p>Ramène ton cadeau emballé avec le prénom de ta cible dessus. Ouverture collective, ambiance garantie.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RÈGLES -->
+    <section id="regles">
+      <h2 class="section-title">Les <span class="blue">règles</span></h2>
+      <p class="section-sub">Simple comme un <code class="mono" style="text-transform:none">git push</code> un vendredi soir (non).</p>
+      <div class="rules">
+        <div class="rule"><div class="ico">💶</div><div><h4>Budget : <span id="budget">10 €</span> max</h4><p>Pas besoin de se ruiner : c'est l'intention (et l'originalité) qui compte.</p></div></div>
+        <div class="rule"><div class="ico">🤫</div><div><h4>Secret absolu</h4><p>Ne dis à personne qui tu as tiré. Le mystère fait tout le charme.</p></div></div>
+        <div class="rule"><div class="ico">📝</div><div><h4>Une wishlist, ça aide</h4><p>Donne quelques idées ou goûts à ton Santa pour qu'il ne t'offre pas un 5e mug.</p></div></div>
+        <div class="rule"><div class="ico">🏷️</div><div><h4>Étiquette obligatoire</h4><p>Mets le prénom + nom de ta cible sur le paquet pour la distribution du 21.</p></div></div>
+      </div>
+    </section>
+
+    <!-- FORMULAIRES -->
+    <section id="inscription">
+      <h2 class="section-title">À toi de <span class="blue">jouer</span></h2>
+      <p class="section-sub">Inscris-toi, puis reviens après le tirage pour découvrir ta cible.</p>
+
+      <div class="forms">
+        <div class="card">
+          <span class="ribbon">inscription</span>
+          <h3>Je participe</h3>
+          <p class="hint">Avec ton adresse <span class="mono" style="text-transform:none" id="domain">@epitech.eu</span>.</p>
+          <div class="closed-banner" id="closed">🎲 Le tirage a eu lieu : les inscriptions sont fermées. Rendez-vous le lundi 21 !</div>
+
+          <form id="register-form" autocomplete="on">
+            <div class="row2">
+              <div class="field"><label for="firstName">Prénom</label><input id="firstName" name="firstName" required maxlength="40" autocomplete="given-name"></div>
+              <div class="field"><label for="lastName">Nom</label><input id="lastName" name="lastName" required maxlength="40" autocomplete="family-name"></div>
+            </div>
+            <div class="field"><label for="email">Mail Epitech</label><input id="email" name="email" type="email" required maxlength="120" placeholder="prenom.nom@epitech.eu" autocomplete="email"></div>
+            <div class="field"><label for="wishes">Idées de cadeaux / goûts (optionnel)</label><textarea id="wishes" name="wishes" maxlength="600" placeholder="J'aime le café, les mangas, les claviers méca… Je déteste les bougies parfumées."></textarea></div>
+            <button class="btn btn-primary" type="submit" id="register-btn">🎅 Je m'inscris</button>
+          </form>
+          <div class="msg" id="register-msg"></div>
+        </div>
+
+        <div class="card gift" id="cible">
+          <span class="ribbon" style="background:var(--blue)">après le 14</span>
+          <h3>Ma cible</h3>
+          <p class="hint">Entre ton mail et le code secret reçu à l'inscription.</p>
+          <form id="reveal-form">
+            <div class="field"><label for="r-email">Mail Epitech</label><input id="r-email" type="email" required placeholder="prenom.nom@epitech.eu" autocomplete="email"></div>
+            <div class="field"><label for="r-code">Code secret</label><input id="r-code" class="mono" required maxlength="20" placeholder="XMAS-XXXXXX" autocomplete="off"></div>
+            <button class="btn btn-red" type="submit">🔓 Découvrir</button>
+          </form>
+          <div class="msg" id="reveal-msg"></div>
+          <div class="target" id="target">
+            <div class="mono" style="font-size:13px;text-transform:none;opacity:.8">// tu offres un cadeau à</div>
+            <div class="who" id="target-name"></div>
+            <div class="mono" style="font-size:13px;text-transform:none;opacity:.8;margin-bottom:6px">// ses idées :</div>
+            <div class="wl" id="target-wishes"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>🎄 Secret Santa de la promo · Epitech · Noël 2026</span>
+      <span class="mono">made with ❤️ &amp; segfaults</span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

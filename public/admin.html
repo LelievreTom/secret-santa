@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin · Secret Santa Epitech</title>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+    td.w { color: var(--muted); max-width: 320px; white-space: pre-wrap; }
+    .x { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; cursor: pointer; padding: 4px 9px; }
+    .x:hover { color: #fff; border-color: var(--red); }
+    .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 22px 0; }
+    #panel { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav"><a class="brand" href="/"><span>Epitech<span class="dot">.</span></span><span class="tag">admin</span></a></nav>
+
+    <section style="padding-top:20px">
+      <div class="card" id="login" style="max-width:420px">
+        <h3>Accès admin</h3>
+        <p class="hint">Entre la clé définie dans <span class="mono" style="text-transform:none">ADMIN_KEY</span>.</p>
+        <form id="login-form">
+          <div class="field"><input id="key" type="password" placeholder="Clé admin" required></div>
+          <button class="btn btn-primary">Entrer</button>
+        </form>
+        <div class="msg" id="login-msg"></div>
+      </div>
+
+      <div id="panel">
+        <h2 class="section-title"><span id="n">0</span> <span class="blue">participant·e·s</span></h2>
+        <p class="section-sub" id="state"></p>
+        <div class="bar">
+          <button class="btn btn-red" id="draw">🎲 Lancer le tirage</button>
+          <button class="btn btn-ghost" id="reset">↺ Annuler le tirage</button>
+          <button class="btn btn-ghost" id="csv">⬇ Export CSV</button>
+        </div>
+        <div class="msg" id="msg"></div>
+        <div class="card" style="padding:16px;overflow-x:auto">
+          <table>
+            <thead><tr><th>#</th><th>Nom</th><th>Mail</th><th>Idées</th><th>Inscrit le</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let KEY = sessionStorage.getItem("santa-admin") || "";
+let data = null;
+
+async function call(method, url, body) {
+  const r = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Admin-Key": KEY },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || "Erreur"), { status: r.status });
+  return d;
+}
+function flash(type, text) { $("msg").className = `msg show ${type}`; $("msg").textContent = text; }
+
+async function refresh() {
+  data = await call("GET", "/api/admin/participants");
+  $("login").style.display = "none";
+  $("panel").style.display = "block";
+  $("n").textContent = data.participants.length;
+  $("state").textContent = data.drawn
+    ? `✅ Tirage effectué le ${new Date(data.drawnAt).toLocaleString("fr-FR")}. Les inscriptions sont fermées.`
+    : "⏳ Tirage pas encore lancé. Les inscriptions sont ouvertes.";
+  $("draw").disabled = data.drawn;
+  $("reset").disabled = !data.drawn;
+  $("rows").innerHTML = data.participants.map((p, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td><b>${esc(p.firstName)} ${esc(p.lastName)}</b></td>
+      <td class="mono" style="text-transform:none">${esc(p.email)}</td>
+      <td class="w">${esc(p.wishes) || "—"}</td>
+      <td>${new Date(p.createdAt).toLocaleDateString("fr-FR")}</td>
+      <td>${data.drawn ? "" : `<button class="x" data-id="${esc(p.id)}" title="Retirer">✕</button>`}</td>
+    </tr>`).join("");
+}
+
+$("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  KEY = $("key").value;
+  try { await refresh(); sessionStorage.setItem("santa-admin", KEY); }
+  catch (err) { $("login-msg").className = "msg show err"; $("login-msg").textContent = err.message; }
+});
+
+$("draw").onclick = async () => {
+  if (!confirm(`Lancer le tirage pour ${data.participants.length} personnes ? Les inscriptions seront fermées.`)) return;
+  try { const r = await call("POST", "/api/admin/draw"); flash("ok", `🎉 Tirage effectué pour ${r.count} personnes !`); refresh(); }
+  catch (err) { flash("err", err.message); }
+};
+$("reset").onclick = async () => {
+  if (!confirm("Annuler le tirage ? Toutes les attributions seront effacées et les inscriptions rouvertes.")) return;
+  try { await call("POST", "/api/admin/reset-draw"); flash("ok", "Tirage annulé."); refresh(); }
+  catch (err) { flash("err", err.message); }
+};
+$("rows").onclick = async (e) => {
+  const id = e.target.dataset.id;
+  if (!id) return;
+  const p = data.participants.find((x) => x.id === id);
+  if (!confirm(`Retirer ${p.firstName} ${p.lastName} ?`)) return;
+  try { await call("POST", "/api/admin/remove", { id }); refresh(); }
+  catch (err) { flash("err", err.message); }
+};
+$("csv").onclick = () => {
+  const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+  const csv = ["Prénom;Nom;Mail;Idées;Inscrit le"]
+    .concat(data.participants.map((p) => [p.firstName, p.lastName, p.email, p.wishes, p.createdAt].map(q).join(";")))
+    .join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  a.download = "secret-santa-participants.csv";
+  a.click();
+};
+
+if (KEY) refresh().catch(() => sessionStorage.removeItem("santa-admin"));
+</script>
+</body>
+</html>
