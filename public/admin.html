@@ -16,6 +16,15 @@
     .x:hover { color: #fff; border-color: var(--red); }
     .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 22px 0; }
     #panel { display: none; }
+    .code { font: 700 14px var(--font-mono); color: var(--gold); background: var(--night); border: 1px dashed rgba(255,207,74,.5);
+            border-radius: 8px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+    .code:hover { border-style: solid; }
+    tr.new { animation: newrow 3s ease-out; }
+    @keyframes newrow { from { background: rgba(25,164,99,.35); } to { background: transparent; } }
+    #search { max-width: 280px; padding: 10px 14px; }
+    .toast { position: fixed; right: 20px; bottom: 20px; z-index: 10; background: var(--card); border: 1px solid var(--green);
+             border-radius: 12px; padding: 14px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: pop .4s; }
+    .toast .code { margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -40,11 +49,12 @@
           <button class="btn btn-red" id="draw">🎲 Lancer le tirage</button>
           <button class="btn btn-ghost" id="reset">↺ Annuler le tirage</button>
           <button class="btn btn-ghost" id="csv">⬇ Export CSV</button>
+          <input id="search" type="search" placeholder="🔍 Chercher un nom ou un mail…">
         </div>
         <div class="msg" id="msg"></div>
         <div class="card" style="padding:16px;overflow-x:auto">
           <table>
-            <thead><tr><th>#</th><th>Nom</th><th>Mail</th><th>Idées</th><th>Inscrit le</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Nom</th><th>Mail</th><th>Code secret</th><th>Idées</th><th>Inscrit le</th><th></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
@@ -55,7 +65,12 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let KEY = sessionStorage.getItem("santa-admin") || "";
+const store = {
+  get: () => { try { return sessionStorage.getItem("santa-admin") || ""; } catch { return ""; } },
+  set: (v) => { try { sessionStorage.setItem("santa-admin", v); } catch {} },
+  clear: () => { try { sessionStorage.removeItem("santa-admin"); } catch {} },
+};
+let KEY = store.get();
 let data = null;
 
 async function call(method, url, body) {
@@ -70,6 +85,34 @@ async function call(method, url, body) {
 }
 function flash(type, text) { $("msg").className = `msg show ${type}`; $("msg").textContent = text; }
 
+let seen = null;     // ids déjà affichés, pour repérer les nouvelles inscriptions
+let fresh = new Set();
+
+function toast(p) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `🎉 <b>${esc(p.firstName)} ${esc(p.lastName)}</b> vient de s'inscrire<span class="code" data-code="${esc(p.code)}">${esc(p.code)}</span>`;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 6000);
+}
+
+function render() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = data.participants
+    .map((p, i) => ({ ...p, n: i + 1 }))
+    .filter((p) => !q || `${p.firstName} ${p.lastName} ${p.email}`.toLowerCase().includes(q));
+  $("rows").innerHTML = list.map((p) => `
+    <tr class="${fresh.has(p.id) ? "new" : ""}">
+      <td>${p.n}</td>
+      <td><b>${esc(p.firstName)} ${esc(p.lastName)}</b></td>
+      <td class="mono" style="text-transform:none">${esc(p.email)}</td>
+      <td><span class="code" data-code="${esc(p.code)}" title="Cliquer pour copier">${esc(p.code)}</span></td>
+      <td class="w">${esc(p.wishes) || "—"}</td>
+      <td>${new Date(p.createdAt).toLocaleDateString("fr-FR")}</td>
+      <td>${data.drawn ? "" : `<button class="x" data-id="${esc(p.id)}" title="Retirer">✕</button>`}</td>
+    </tr>`).join("");
+}
+
 async function refresh() {
   data = await call("GET", "/api/admin/participants");
   $("login").style.display = "none";
@@ -80,21 +123,34 @@ async function refresh() {
     : "⏳ Tirage pas encore lancé. Les inscriptions sont ouvertes.";
   $("draw").disabled = data.drawn;
   $("reset").disabled = !data.drawn;
-  $("rows").innerHTML = data.participants.map((p, i) => `
-    <tr>
-      <td>${i + 1}</td>
-      <td><b>${esc(p.firstName)} ${esc(p.lastName)}</b></td>
-      <td class="mono" style="text-transform:none">${esc(p.email)}</td>
-      <td class="w">${esc(p.wishes) || "—"}</td>
-      <td>${new Date(p.createdAt).toLocaleDateString("fr-FR")}</td>
-      <td>${data.drawn ? "" : `<button class="x" data-id="${esc(p.id)}" title="Retirer">✕</button>`}</td>
-    </tr>`).join("");
+
+  fresh = new Set();
+  if (seen) {
+    for (const p of data.participants) if (!seen.has(p.id)) { fresh.add(p.id); toast(p); }
+  }
+  seen = new Set(data.participants.map((p) => p.id));
+  render();
 }
+
+$("search").addEventListener("input", () => { fresh = new Set(); render(); });
+
+// Clic sur un code = copie dans le presse-papier
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest(".code");
+  if (!el) return;
+  try { await navigator.clipboard.writeText(el.dataset.code); } catch {}
+  const old = el.textContent;
+  el.textContent = "✓ copié";
+  setTimeout(() => (el.textContent = old), 1200);
+});
+
+// Rafraîchit la liste toutes les 10 secondes pour voir arriver les inscriptions
+setInterval(() => { if (data && !document.hidden) refresh().catch(() => {}); }, 10000);
 
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   KEY = $("key").value;
-  try { await refresh(); sessionStorage.setItem("santa-admin", KEY); }
+  try { await refresh(); store.set(KEY); }
   catch (err) { $("login-msg").className = "msg show err"; $("login-msg").textContent = err.message; }
 });
 
@@ -118,8 +174,8 @@ $("rows").onclick = async (e) => {
 };
 $("csv").onclick = () => {
   const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
-  const csv = ["Prénom;Nom;Mail;Idées;Inscrit le"]
-    .concat(data.participants.map((p) => [p.firstName, p.lastName, p.email, p.wishes, p.createdAt].map(q).join(";")))
+  const csv = ["Prénom;Nom;Mail;Code secret;Idées;Inscrit le"]
+    .concat(data.participants.map((p) => [p.firstName, p.lastName, p.email, p.code, p.wishes, p.createdAt].map(q).join(";")))
     .join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
@@ -127,7 +183,7 @@ $("csv").onclick = () => {
   a.click();
 };
 
-if (KEY) refresh().catch(() => sessionStorage.removeItem("santa-admin"));
+if (KEY) refresh().catch(() => store.clear());
 </script>
 </body>
 </html>

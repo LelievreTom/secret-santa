@@ -157,8 +157,8 @@ async function api(req, res, url) {
       return send(res, 200, {
         drawn: db.drawn,
         drawnAt: db.drawnAt,
-        participants: db.participants.map(({ id, firstName, lastName, email, wishes, createdAt }) =>
-          ({ id, firstName, lastName, email, wishes, createdAt })),
+        participants: db.participants.map(({ id, firstName, lastName, email, wishes, code, createdAt }) =>
+          ({ id, firstName, lastName, email, wishes, code, createdAt })),
       });
     }
     if (route === "POST /api/admin/draw") {
